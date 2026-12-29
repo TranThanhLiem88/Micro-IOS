@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MicroCAD" />
+  <meta name="theme-color" content="#101826" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <title>MicroCAD Free — iOS PWA</title>
+  <style>
+    :root {
+      --bg: #101826;
+      --panel: rgba(18, 26, 40, 0.92);
+      --accent: #0ea5e9;
+      --accent-2: #00e5ff;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.12);
+      --danger: #ef4444;
+      --success: #22c55e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #mapBg {
+      position: absolute; inset: 0; z-index: 0; pointer-events: none;
+      background-size: cover; background-position: center; opacity: 0.72;
+      display: none;
+    }
+    #cadCanvas {
+      position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
+      touch-action: none; display: block;
+    }
+    .topbar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+      padding: calc(env(safe-area-inset-top) + 8px) 10px 8px 10px;
+      background: linear-gradient(to bottom, rgba(10,15,26,0.95), rgba(10,15,26,0.65));
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-group { display: flex; align-items: center; gap: 6px; }
+    .project-title {
+      font-size: 14px; font-weight: 700; max-width: 140px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      cursor: pointer; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.06);
+    }
+    .icon-btn {
+      background: rgba(255,255,255,0.08); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      height: 36px; min-width: 36px; padding: 0 9px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .icon-btn.active { background: var(--success); color: #052e16; border-color: var(--success); }
+    .icon-btn:active { transform: scale(0.95); }
+    .status-bar {
+      position: absolute; top: calc(env(safe-area-inset-top) + 60px); left: 10px; right: 10px;
+      z-index: 9; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 11px; padding: 8px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; backdrop-filter: blur(10px);
+    }
+    .status-text { font-weight: 600; color: #e2e8f0; }
+    .btn-primary {
+      background: var(--accent); color: white; border: none; border-radius: 8px;
+      padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .btn-danger {
+      background: var(--danger); color: white; border: none; border-radius: 8px;
+      padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .dock {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
+      padding: 8px 8px calc(env(safe-area-inset-bottom) + 10px) 8px;
+      background: linear-gradient(to top, rgba(10,15,26,0.97), rgba(10,15,26,0.78));
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: flex; gap: 7px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    }
+    .dock::-webkit-scrollbar { display: none; }
+    .tool-btn {
+      flex: 0 0 auto; width: 68px; height: 54px;
+      background: rgba(255,255,255,0.07); border: 1px solid var(--border);
+      border-radius: 11px; color: var(--text);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 10.5px; font-weight: 600; cursor: pointer;
+    }
+    .tool-btn .ico { font-size: 18px; line-height: 1; }
+    .tool-btn.active { background: var(--accent); border-color: #38bdf8; color: #fff; }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0.62);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 540px; max-height: 85vh; overflow-y: auto;
+      background: #131d2e; border-top-left-radius: 18px; border-top-right-radius: 18px;
+      border-top: 1px solid var(--border); padding: 16px 16px calc(env(safe-area-inset-bottom) + 20px);
+      color: var(--text);
+    }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .modal-header h3 { margin: 0; font-size: 16px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select {
+      width: 100%; padding: 10px; border-radius: 9px;
+      border: 1px solid var(--border); background: #0b1220; color: var(--text);
+      font-size: 14px; user-select: text; -webkit-user-select: text;
+    }
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+    .list-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.05);
+      margin-bottom: 8px; border: 1px solid transparent;
+    }
+    .list-item.selected { border-color: var(--accent); background: rgba(14,165,233,0.14); }
+    .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+    .swatch.active { border-color: #fff; transform: scale(1.12); }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="mapBg"></div>
+  <canvas id="cadCanvas"></canvas>
+
+  <div class="topbar">
+    <div class="topbar-group">
+      <div class="project-title" id="projectTitle" onclick="openModal('projectModal')">📁 Bản vẽ 01</div>
+      <button class="icon-btn" onclick="undo()" title="Hoàn tác">↩️</button>
+      <button class="icon-btn" onclick="redo()" title="Làm lại">↪️</button>
+    </div>
+    <div class="topbar-group">
+      <button class="icon-btn active" id="snapBtn" onclick="toggleSnap()" title="Bắt điểm OSNAP">🎯</button>
+      <button class="icon-btn" onclick="cycleBasemap()" id="mapBtn" title="Nền bản đồ">🗺️</button>
+      <button class="icon-btn" onclick="openModal('layerModal')" title="Quản lý lớp">📚</button>
+      <button class="icon-btn" onclick="openModal('vn2000Modal')" title="Chuyển đổi VN-2000">🌐</button>
+      <button class="icon-btn" onclick="openModal('exportModal')" title="Xuất DXF / PNG">📤</button>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <span class="status-text" id="statusText">Sẵn sàng — Ngoại tuyến, không cần kích hoạt</span>
+    <div style="display:flex; gap:6px;">
+      <button class="btn-primary" id="finishBtn" style="display:none;" onclick="finishDraft()">Xong</button>
+      <button class="icon-btn" style="height:28px;min-width:28px;font-size:11px;" onclick="resetView()" title="Về tâm">⌖</button>
+    </div>
+  </div>
+
+  <div class="dock" id="toolDock"></div>
+</div>
+
+<!-- VN-2000 Modal -->
+<div class="modal-backdrop" id="vn2000Modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>🌐 Chuyển đổi VN-2000 ↔ WGS-84</h3>
+      <button class="icon-btn" onclick="closeModal('vn2000Modal')">✕</button>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:2;">
+        <label>Kinh tuyến trục (Tỉnh/TP)</label>
+        <select id="vnMeridian"></select>
+      </div>
+      <div class="field" style="flex:1;">
+        <label>Múi chiếu</label>
+        <select id="vnZone">
+          <option value="3" selected>Múi 3° (0.9999)</option>
+          <option value="6">Múi 6° (0.9996)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field"><label>Vĩ độ WGS-84 (Lat)</label><input id="wgsLat" type="number" step="any" value="21.325600" /></div>
+      <div class="field"><label>Kinh độ WGS-84 (Lon)</label><input id="wgsLon" type="number" step="any" value="103.918800" /></div>
+    </div>
+    <div class="row" style="margin-bottom:12px;">
+      <button class="btn-primary" onclick="convertWgsToVn()">⬇ WGS-84 → VN-2000</button>
+      <button class="icon-btn" onclick="getGPS()">📍 Lấy GPS máy</button>
+    </div>
+
+    <div class="row">
+      <div class="field"><label>VN-2000 X (Bắc - m)</label><input id="vnX" type="number" step="any" value="2359000.231" /></div>
+      <div class="field"><label>VN-2000 Y (Đông - m)</label><input id="vnY" type="number" step="any" value="491381.621" /></div>
+    </div>
+    <div class="row" style="margin-bottom:12px;">
+      <button class="btn-primary" onclick="convertVnToWgs()">⬆ VN-2000 → WGS-84</button>
+    </div>
+
+    <div class="field"><label>Tên mốc cắm lên bản vẽ</label><input id="vnLabel" value="Mốc 01" /></div>
+    <button class="btn-primary" style="width:100%;padding:11px;" onclick="plotVN2000Point()">📌 Cắm điểm tọa độ lên bản vẽ CAD</button>
+  </div>
+</div>
+
+<!-- Layer Modal -->
+<div class="modal-backdrop" id="layerModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📚 Quản lý Lớp (Layer)</h3>
+      <button class="icon-btn" onclick="closeModal('layerModal')">✕</button>
+    </div>
+    <div id="layerList"></div>
+    <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <div class="field"><label>Tên lớp mới</label><input id="newLayerName" placeholder="VD: Ranh thửa, Giao thông..." /></div>
+      <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px;" id="colorSwatches"></div>
+      <button class="btn-primary" style="width:100%;padding:10px;" onclick="addLayer()">+ Thêm lớp mới</button>
+    </div>
+  </div>
+</div>
+
+<!-- Project Modal -->
+<div class="modal-backdrop" id="projectModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📁 Quản lý Dự án (Lưu cục bộ)</h3>
+      <button class="icon-btn" onclick="closeModal('projectModal')">✕</button>
+    </div>
+    <div id="projectList"></div>
+    <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+      <div class="field"><label>Tạo dự án mới</label><input id="newProjName" placeholder="VD: Đo thửa đất Sơn La..." /></div>
+      <button class="btn-primary" style="width:100%;padding:10px;" onclick="createProject()">+ Tạo & Mở dự án</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div class="modal-backdrop" id="exportModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📤 Xuất tệp bản vẽ</h3>
+      <button class="icon-btn" onclick="closeModal('exportModal')">✕</button>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-top:0;">Xuất không giới hạn, không watermark, tương thích AutoCAD & MicroStation.</p>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <button class="btn-primary" style="padding:12px;" onclick="exportDXF()">📐 Xuất tệp AutoCAD (.DXF)</button>
+      <button class="btn-primary" style="padding:12px;background:#10b981;" onclick="exportPNG()">🖼️ Xuất ảnh bản vẽ sắc nét (.PNG)</button>
+      <button class="btn-danger" style="padding:10px;" onclick="clearAllEntities()">🗑️ Xóa toàn bộ nét vẽ dự án hiện tại</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+
+const VN_MERIDIANS = [
+  { name: "Sơn La (104°00')", lon: 104.0 },
+  { name: "Điện Biên / Lai Châu (103°00')", lon: 103.0 },
+  { name: "Lào Cai / Yên Bái / Hòa Bình (104°45')", lon: 104.75 },
+  { name: "Hà Nội / Hải Phòng / Bắc Ninh (105°00')", lon: 105.0 },
+  { name: "Quảng Ninh / Lạng Sơn (107°15')", lon: 107.25 },
+  { name: "Đà Nẵng / Quảng Nam (107°45')", lon: 107.75 },
+  { name: "Đắk Lắk / Gia Lai (108°30')", lon: 108.5 },
+  { name: "TP.HCM / Đồng Nai / Bình Dương (105°45')", lon: 105.75 },
+  { name: "Cần Thơ / An Giang / Đồng Tháp (105°00')", lon: 105.0 },
+  { name: "Múi 6° - Zone 48 (105°00')", lon: 105.0 },
+  { name: "Múi 6° - Zone 49 (111°00')", lon: 111.0 }
+];
+
+const VN2000 = (() => {
+  const a = 6378137.0, f = 1 / 298.257223563;
+  const e2 = 2 * f - f * f, ep2 = e2 / (1 - e2);
+  const dX = -191.90441429, dY = -39.30318279, dZ = -111.45032835;
+  const arcsec = Math.PI / (180 * 3600);
+  const rx = -0.00928836 * arcsec, ry = 0.01975479 * arcsec, rz = -0.00427372 * arcsec;
+  const ds = 0.252906278e-6;
+
+  function wgs84ToVn2000(latDeg, lonDeg, L0Deg, isZone3 = true, h = 0) {
+    const k0 = isZone3 ? 0.9999 : 0.9996;
+    const lat = latDeg * Math.PI / 180, lon = lonDeg * Math.PI / 180;
+    const sLat = Math.sin(lat), cLat = Math.cos(lat);
+    const N = a / Math.sqrt(1 - e2 * sLat * sLat);
+    const Xw = (N + h) * cLat * Math.cos(lon);
+    const Yw = (N + h) * cLat * Math.sin(lon);
+    const Zw = (N * (1 - e2) + h) * sLat;
+
+    const s = 1 / (1 + ds), tx = Xw - dX, ty = Yw - dY, tz = Zw - dZ;
+    const Xv = s * (tx + rz * ty - ry * tz);
+    const Yv = s * (-rz * tx + ty + rx * tz);
+    const Zv = s * (ry * tx - rx * ty + tz);
+
+    const p = Math.hypot(Xv, Yv);
+    const lonV = Math.atan2(Yv, Xv);
+    let latV = Math.atan2(Zv, p * (1 - e2));
+    for (let i = 0; i < 10; i++) {
+      const Nv = a / Math.sqrt(1 - e2 * Math.sin(latV) ** 2);
+      latV = Math.atan2(Zv + e2 * Nv * Math.sin(latV), p);
+    }
+    const Nv = a / Math.sqrt(1 - e2 * Math.sin(latV) ** 2);
+    const L0 = L0Deg * Math.PI / 180;
+    const t = Math.tan(latV), T = t * t, C = ep2 * Math.cos(latV) ** 2, A = (lonV - L0) * Math.cos(latV);
+    const M = a * (
+      (1 - e2/4 - 3*e2*e2/64 - 5*e2**3/256) * latV
+      - (3*e2/8 + 3*e2*e2/32 + 45*e2**3/1024) * Math.sin(2*latV)
+      + (15*e2*e2/256 + 45*e2**3/1024) * Math.sin(4*latV)
+      - (35*e2**3/3072) * Math.sin(6*latV)
+    );
+    const Y = 500000 + k0 * Nv * (A + (1 - T + C) * A**3 / 6 + (5 - 18*T + T*T + 72*C - 58*ep2) * A**5 / 120);
+    const X = k0 * (M + Nv * t * (A*A/2 + (5 - T + 9*C + 4*C*C) * A**4 / 24 + (61 - 58*T + T*T + 600*C - 330*ep2) * A**6 / 720));
+    return { X, Y };
+  }
+
+  function vn2000ToWgs84(X, Y, L0Deg, isZone3 = true, h = 0) {
+    const k0 = isZone3 ? 0.9999 : 0.9996;
+    const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+    const x = Y - 500000, M = X / k0;
+    const mu = M / (a * (1 - e2/4 - 3*e2*e2/64 - 5*e2**3/256));
+    const phi1 = mu
+      + (3*e1/2 - 27*e1**3/32) * Math.sin(2*mu)
+      + (21*e1**2/16 - 55*e1**4/32) * Math.sin(4*mu)
+      + (151*e1**3/96) * Math.sin(6*mu)
+      + (1097*e1**4/512) * Math.sin(8*mu);
+    const s1 = Math.sin(phi1), c1 = Math.cos(phi1), t1 = Math.tan(phi1);
+    const C1 = ep2 * c1 * c1, T1 = t1 * t1;
+    const N1 = a / Math.sqrt(1 - e2 * s1 * s1);
+    const R1 = a * (1 - e2) / Math.pow(1 - e2 * s1 * s1, 1.5);
+    const D = x / (N1 * k0);
+    const latV = phi1 - (N1 * t1 / R1) * (D*D/2 - (5 + 3*T1 + 10*C1 - 4*C1*C1 - 9*ep2)*D**4/24 + (61 + 90*T1 + 298*C1 + 45*T1*T1 - 252*ep2 - 3*C1*C1)*D**6/720);
+    const lonV = (L0Deg * Math.PI / 180) + (D - (1 + 2*T1 + C1)*D**3/6 + (5 - 2*C1 + 28*T1 - 3*C1*C1 + 8*ep2 + 24*T1*T1)*D**5/120) / c1;
+    const Nv = a / Math.sqrt(1 - e2 * Math.sin(latV)**2);
+    const Xv = (Nv + h) * Math.cos(latV) * Math.cos(lonV);
+    const Yv = (Nv + h) * Math.cos(latV) * Math.sin(lonV);
+    const Zv = (Nv * (1 - e2) + h) * Math.sin(latV);
+    const Xw = dX + (1 + ds) * (Xv - rz * Yv + ry * Zv);
+    const Yw = dY + (1 + ds) * (rz * Xv + Yv - rx * Zv);
+    const Zw = dZ + (1 + ds) * (-ry * Xv + rx * Yv + Zv);
+    const p = Math.hypot(Xw, Yw);
+    const lonW = Math.atan2(Yw, Xw);
+    let latW = Math.atan2(Zw, p * (1 - e2));
+    for (let i = 0; i < 10; i++) {
+      const Nw = a / Math.sqrt(1 - e2 * Math.sin(latW)**2);
+      latW = Math.atan2(Zw + e2 * Nw * Math.sin(latW), p);
+    }
+    return { lat: latW * 180 / Math.PI, lon: lonW * 180 / Math.PI };
+  }
+  return { wgs84ToVn2000, vn2000ToWgs84 };
+})();
+
+const TOOLS = [
+  { id: 'pan', label: 'Di chuyển', ico: '✋' },
+  { id: 'line', label: 'Đoạn thẳng', ico: '╱' },
+  { id: 'polyline', label: 'Đa tuyến', ico: '〰️' },
+  { id: 'polygon', label: 'Vùng', ico: '⬠' },
+  { id: 'rectangle', label: 'Chữ nhật', ico: '▭' },
+  { id: 'circle', label: 'Tròn', ico: '◯' },
+  { id: 'point', label: 'Điểm', ico: '📍' },
+  { id: 'text', label: 'Chữ', ico: '🔤' },
+  { id: 'trim', label: 'Cắt Trim', ico: '✂️' },
+  { id: 'extend', label: 'Nối Extend', ico: '📏' },
+  { id: 'delete', label: 'Xóa', ico: '🗑️' },
+  { id: 'measureDist', label: 'Đo dài', ico: '📐' },
+  { id: 'measureArea', label: 'Diện tích', ico: '🟩' }
+];
+const PALETTE = ['#00E5FF', '#FFD600', '#FF5252', '#69F0AE', '#E040FB', '#FFFFFF'];
+const BASEMAPS = [
+  { id: 'none', name: 'Nền CAD tối' },
+  { id: 'osm', name: 'Bản đồ đường phố' },
+  { id: 'sat', name: 'Vệ tinh' }
+];
+
+const STORAGE_KEY = 'microcad_free_pwa_v1';
+let state = loadState();
+let activeTool = 'line';
+let snapEnabled = true;
+let basemapIdx = 0;
+let draftPoints = [];
+let lastSnap = null;
+let undoStack = [];
+let redoStack = [];
+let selectedNewColor = PALETTE[2];
+let cam = { x: window.innerWidth / 2, y: window.innerHeight / 2, scale: 1 };
+
+function uid() { return Math.random().toString(36).slice(2, 10); }
+function dist(a, b) { return Math.hypot(b.x - a.x, b.y - a.y); }
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.projects && parsed.projects.length) return parsed;
+    }
+  } catch {}
+  const l1 = { id: uid(), name: '0 - Mặc định', visible: true, locked: false, color: '#00E5FF' };
+  const l2 = { id: uid(), name: 'Đo đạc VN-2000', visible: true, locked: false, color: '#FFD600' };
+  return {
+    currentIdx: 0,
+    projects: [{ id: uid(), name: 'Bản vẽ thực địa 01', activeLayerId: l1.id, layers: [l1, l2], entities: [] }]
+  };
+}
+function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function curProj() { return state.projects[state.currentIdx]; }
+function setStatus(msg) { document.getElementById('statusText').textContent = msg; }
+
+function screenToWorld(sx, sy) { return { x: (sx - cam.x) / cam.scale, y: (sy - cam.y) / cam.scale }; }
+function worldToScreen(pt) { return { x: pt.x * cam.scale + cam.x, y: pt.y * cam.scale + cam.y }; }
+
+function entitySegments(e) {
+  const pts = e.points;
+  if (e.kind === 'line' && pts.length >= 2) return [{ a: pts[0], b: pts[1] }];
+  if (e.kind === 'polyline' && pts.length >= 2) {
+    const out = []; for (let i = 0; i < pts.length - 1; i++) out.push({ a: pts[i], b: pts[i+1] }); return out;
+  }
+  if (e.kind === 'polygon' && pts.length >= 3) {
+    const out = []; for (let i = 0; i < pts.length; i++) out.push({ a: pts[i], b: pts[(i+1) % pts.length] }); return out;
+  }
+  if (e.kind === 'rectangle' && pts.length >= 2) {
+    const a = pts[0], b = pts[1], c2 = { x: b.x, y: a.y }, c4 = { x: a.x, y: b.y };
+    return [{ a, b: c2 }, { a: c2, b }, { a: b, b: c4 }, { a: c4, b: a }];
+  }
+  return [];
+}
+
+function distPtSeg(p, s) {
+  const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, l2 = dx*dx + dy*dy;
+  if (l2 < 1e-12) return { d: dist(p, s.a), t: 0 };
+  const t = Math.max(0, Math.min(1, ((p.x - s.a.x)*dx + (p.y - s.a.y)*dy) / l2));
+  return { d: Math.hypot(p.x - (s.a.x + t*dx), p.y - (s.a.y + t*dy)), t };
+}
+
+function segIntersect(s1, s2) {
+  const x1=s1.a.x, y1=s1.a.y, x2=s1.b.x, y2=s1.b.y, x3=s2.a.x, y3=s2.a.y, x4=s2.b.x, y4=s2.b.y;
+  const den = (x1-x2)*(y3-y4) - (y1-y2)*(x3-x4);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((x1-x3)*(y3-y4) - (y1-y3)*(x3-x4)) / den;
+  const u = -((x1-x2)*(y1-y3) - (y1-y2)*(x1-x3)) / den;
+  if (t >= -1e-6 && t <= 1+1e-6 && u >= -1e-6 && u <= 1+1e-6) {
+    return { pt: { x: x1 + t*(x2-x1), y: y1 + t*(y2-y1) }, t: Math.max(0, Math.min(1, t)) };
+  }
+  return null;
+}
+
+function raySegIntersect(o, dir, s) {
+  const x1=o.x, y1=o.y, x2=o.x+dir.x, y2=o.y+dir.y, x3=s.a.x, y3=s.a.y, x4=s.b.x, y4=s.b.y;
+  const den = (x1-x2)*(y3-y4) - (y1-y2)*(x3-x4);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((x1-x3)*(y3-y4) - (y1-y3)*(x3-x4)) / den;
+  const u = -((x1-x2)*(y1-y3) - (y1-y2)*(x1-x3)) / den;
+  if (t > 1e-4 && u >= -1e-6 && u <= 1+1e-6) return { pt: { x: o.x + t*dir.x, y: o.y + t*dir.y }, t };
+  return null;
+}
+
+function lineCircleIntersect(a, b, c, r, segOnly) {
+  const dx = b.x - a.x, dy = b.y - a.y, fx = a.x - c.x, fy = a.y - c.y;
+  const A = dx*dx + dy*dy; if (A < 1e-12) return [];
+  const B = 2*(fx*dx + fy*dy), C = fx*fx + fy*fy - r*r, disc = B*B - 4*A*C;
+  if (disc < 0) return [];
+  const sq = Math.sqrt(disc), out = [];
+  for (const t of [(-B - sq)/(2*A), (-B + sq)/(2*A)]) {
+    if (!segOnly || (t >= 0 && t <= 1)) out.push({ pt: { x: a.x + t*dx, y: a.y + t*dy }, t });
+  }
+  return out;
+}
+
+function snapPoint(raw) {
+  if (!snapEnabled) { lastSnap = null; return raw; }
+  const tol = 20 / cam.scale;
+  let best = null, minD = tol;
+  const visLayers = new Set(curProj().layers.filter(l => l.visible).map(l => l.id));
+  const segs = [];
+  for (const e of curProj().entities) {
+    if (!visLayers.has(e.layerId)) continue;
+    for (const p of e.points) {
+      const d = dist(raw, p); if (d < minD) { minD = d; best = p; }
+    }
+    for (const s of entitySegments(e)) {
+      segs.push(s);
+      const mid = { x: (s.a.x + s.b.x)/2, y: (s.a.y + s.b.y)/2 };
+      const d = dist(raw, mid); if (d < minD) { minD = d; best = mid; }
+    }
+  }
+  if (segs.length <= 150) {
+    for (let i = 0; i < segs.length; i++) {
+      for (let j = i + 1; j < segs.length; j++) {
+        const hit = segIntersect(segs[i], segs[j]);
+        if (hit) { const d = dist(raw, hit.pt); if (d < minD) { minD = d; best = hit.pt; } }
+      }
+    }
+  }
+  lastSnap = best;
+  return best || raw;
+}
+
+function distToEntity(p, e) {
+  if (e.kind === 'point' || e.kind === 'text') return dist(p, e.points[0]);
+  if (e.kind === 'circle') return Math.abs(dist(p, e.points[0]) - dist(e.points[0], e.points[1]));
+  let m = Infinity;
+  for (const s of entitySegments(e)) m = Math.min(m, distPtSeg(p, s).d);
+  return m;
+}
+
+function findNearestEntity(worldPt) {
+  const tol = 22 / cam.scale;
+  const editable = new Set(curProj().layers.filter(l => l.visible && !l.locked).map(l => l.id));
+  let best = null, bestD = tol;
+  for (const e of curProj().entities) {
+    if (!editable.has(e.layerId)) continue;
+    const d = distToEntity(worldPt, e);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+function pushUndo() { undoStack.push(JSON.parse(JSON.stringify(curProj().entities))); redoStack = []; }
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(JSON.parse(JSON.stringify(curProj().entities)));
+  curProj().entities = undoStack.pop(); saveState(); render(); setStatus('Hoàn tác (Undo)');
+}
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(JSON.parse(JSON.stringify(curProj().entities)));
+  curProj().entities = redoStack.pop(); saveState(); render(); setStatus('Làm lại (Redo)');
+}
+
+function performTrim(worldPt) {
+  const target = findNearestEntity(worldPt);
+  if (!target || target.kind !== 'line') { setStatus('Trim: Chạm trực tiếp vào phần đoạn thẳng cần cắt.'); return; }
+  const seg = { a: target.points[0], b: target.points[1] };
+  const clickT = distPtSeg(worldPt, seg).t;
+  const ts = [0, 1];
+  for (const other of curProj().entities) {
+    if (other.id === target.id) continue;
+    if (other.kind === 'circle') {
+      const r = dist(other.points[0], other.points[1]);
+      for (const h of lineCircleIntersect(seg.a, seg.b, other.points[0], r, true)) {
+        if (h.t > 1e-4 && h.t < 1 - 1e-4) ts.push(h.t);
+      }
+    } else {
+      for (const os of entitySegments(other)) {
+        const h = segIntersect(seg, os);
+        if (h && h.t > 1e-4 && h.t < 1 - 1e-4) ts.push(h.t);
+      }
+    }
+  }
+  ts.sort((a, b) => a - b);
+  const uniq = ts.filter((v, i) => i === 0 || Math.abs(v - ts[i-1]) > 1e-4);
+  if (uniq.length <= 2) { setStatus('Trim: Đoạn thẳng chưa giao cắt với đối tượng nào.'); return; }
+  let lo = 0, hi = 1;
+  for (let i = 0; i < uniq.length - 1; i++) {
+    if (clickT >= uniq[i] && clickT <= uniq[i+1]) { lo = uniq[i]; hi = uniq[i+1]; break; }
+  }
+  const ptAt = t => ({ x: seg.a.x + t*(seg.b.x - seg.a.x), y: seg.a.y + t*(seg.b.y - seg.a.y) });
+  pushUndo();
+  curProj().entities = curProj().entities.filter(e => e.id !== target.id);
+  if (lo > 1e-4) curProj().entities.push({ id: uid(), kind: 'line', points: [seg.a, ptAt(lo)], layerId: target.layerId });
+  if (hi < 1 - 1e-4) curProj().entities.push({ id: uid(), kind: 'line', points: [ptAt(hi), seg.b], layerId: target.layerId });
+  saveState(); render(); setStatus('✂️ Đã cắt (Trim) thành công.');
+}
+
+function performExtend(worldPt) {
+  const target = findNearestEntity(worldPt);
+  if (!target || target.kind !== 'line') { setStatus('Extend: Chạm gần đầu mút đoạn thẳng cần nối dài.'); return; }
+  const p0 = target.points[0], p1 = target.points[1];
+  const extEnd = dist(worldPt, p1) < dist(worldPt, p0);
+  const origin = extEnd ? p1 : p0, base = extEnd ? p0 : p1;
+  const len = dist(base, origin); if (len < 1e-9) return;
+  const dir = { x: (origin.x - base.x) / len, y: (origin.y - base.y) / len };
+  let best = null;
+  for (const other of curProj().entities) {
+    if (other.id === target.id) continue;
+    if (other.kind === 'circle') {
+      const r = dist(other.points[0], other.points[1]);
+      for (const h of lineCircleIntersect(origin, { x: origin.x + dir.x, y: origin.y + dir.y }, other.points[0], r, false)) {
+        if (h.t > 1e-4 && (!best || h.t < best.t)) best = h;
+      }
+    } else {
+      for (const os of entitySegments(other)) {
+        const h = raySegIntersect(origin, dir, os);
+        if (h && (!best || h.t < best.t)) best = h;
+      }
+    }
+  }
+  if (!best) { setStatus('Extend: Không tìm thấy biên giao cắt phía trước đầu mút.'); return; }
+  pushUndo();
+  target.points = extEnd ? [p0, best.pt] : [best.pt, p1];
+  saveState(); render(); setStatus('📏 Đã nối dài (Extend) tới biên giao cắt.');
+}
+
+function polygonArea(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const j = (i + 1) % pts.length;
+    s += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+  }
+  return Math.abs(s) / 2;
+}
+
+function updateLiveMeasure(closed) {
+  if (draftPoints.length < 2) { setStatus('Chạm điểm tiếp theo...'); return; }
+  let perim = 0;
+  for (let i = 0; i < draftPoints.length - 1; i++) perim += dist(draftPoints[i], draftPoints[i+1]);
+  if (closed && draftPoints.length >= 3) {
+    perim += dist(draftPoints[draftPoints.length - 1], draftPoints[0]);
+    const area = polygonArea(draftPoints);
+    setStatus(`Diện tích: ${area.toFixed(2)} m² | Chu vi: ${perim.toFixed(2)} m`);
+  } else {
+    setStatus(`Tổng khoảng cách: ${perim.toFixed(2)} m`);
+  }
+}
+
+function handleTap(sx, sy) {
+  if (activeTool === 'pan') return;
+  const raw = screenToWorld(sx, sy);
+  if (activeTool === 'delete') {
+    const t = findNearestEntity(raw);
+    if (!t) { setStatus('Không có đối tượng gần điểm chạm.'); return; }
+    pushUndo(); curProj().entities = curProj().entities.filter(e => e.id !== t.id);
+    saveState(); render(); setStatus('Đã xóa đối tượng.'); return;
+  }
+  if (activeTool === 'trim') { performTrim(raw); return; }
+  if (activeTool === 'extend') { performExtend(raw); return; }
+
+  const activeLayer = curProj().layers.find(l => l.id === curProj().activeLayerId);
+  if (activeLayer && activeLayer.locked) { setStatus('Lớp hiện tại đang bị khóa!'); return; }
+
+  const pt = snapPoint(raw);
+  if (activeTool === 'point') {
+    pushUndo();
+    curProj().entities.push({ id: uid(), kind: 'point', points: [pt], label: `P${curProj().entities.length + 1}`, layerId: curProj().activeLayerId });
+    saveState(); setStatus(`Điểm mới (X: ${pt.x.toFixed(2)}, Y: ${(-pt.y).toFixed(2)})`);
+  } else if (activeTool === 'text') {
+    const txt = prompt('Nhập nội dung văn bản:', 'Mốc A1');
+    if (txt) {
+      pushUndo();
+      curProj().entities.push({ id: uid(), kind: 'text', points: [pt], label: txt, layerId: curProj().activeLayerId });
+      saveState(); setStatus(`Đã chèn chữ: ${txt}`);
+    }
+  } else if (['line', 'rectangle', 'circle'].includes(activeTool)) {
+    draftPoints.push(pt);
+    if (draftPoints.length === 2) {
+      pushUndo();
+      curProj().entities.push({ id: uid(), kind: activeTool, points: [...draftPoints], layerId: curProj().activeLayerId });
+      setStatus(`Chiều dài / Bán kính: ${dist(draftPoints[0], draftPoints[1]).toFixed(2)} m`);
+      draftPoints = []; saveState();
+    } else {
+      setStatus('Chạm điểm thứ 2...');
+    }
+  } else if (['polyline', 'polygon', 'measureDist', 'measureArea'].includes(activeTool)) {
+    draftPoints.push(pt);
+    updateLiveMeasure(activeTool === 'polygon' || activeTool === 'measureArea');
+  }
+  document.getElementById('finishBtn').style.display = draftPoints.length ? 'inline-block' : 'none';
+  render();
+}
+
+function finishDraft() {
+  if (activeTool === 'polyline' && draftPoints.length >= 2) {
+    pushUndo(); curProj().entities.push({ id: uid(), kind: 'polyline', points: [...draftPoints], layerId: curProj().activeLayerId }); saveState();
+  } else if (activeTool === 'polygon' && draftPoints.length >= 3) {
+    pushUndo(); curProj().entities.push({ id: uid(), kind: 'polygon', points: [...draftPoints], layerId: curProj().activeLayerId }); saveState();
+  }
+  draftPoints = [];
+  document.getElementById('finishBtn').style.display = 'none';
+  render();
+}
+
+const canvas = document.getElementById('cadCanvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  render();
+}
+window.addEventListener('resize', resizeCanvas);
+
+function render() {
+  const w = window.innerWidth, h = window.innerHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  if (BASEMAPS[basemapIdx].id === 'none') {
+    const step = 40 * cam.scale;
+    if (step >= 10) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = ((cam.x % step) + step) % step; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+      for (let y = ((cam.y % step) + step) % step; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(14,165,233,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(cam.x - 14, cam.y); ctx.lineTo(cam.x + 14, cam.y);
+    ctx.moveTo(cam.x, cam.y - 14); ctx.lineTo(cam.x, cam.y + 14);
+    ctx.stroke();
+  }
+
+  const layerMap = Object.fromEntries(curProj().layers.map(l => [l.id, l]));
+  for (const e of curProj().entities) {
+    const layer = layerMap[e.layerId];
+    if (!layer || !layer.visible) continue;
+    const pts = e.points.map(worldToScreen);
+    ctx.strokeStyle = layer.color;
+    ctx.fillStyle = layer.color;
+    ctx.lineWidth = 2;
+
+    if (e.kind === 'point') {
+      ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText(e.label || '', pts[0].x + 8, pts[0].y - 6);
+    } else if (e.kind === 'line') {
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+    } else if (e.kind === 'polyline' || e.kind === 'polygon') {
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      if (e.kind === 'polygon') {
+        ctx.closePath();
+        ctx.save(); ctx.globalAlpha = 0.2; ctx.fill(); ctx.restore();
+      }
+      ctx.stroke();
+    } else if (e.kind === 'rectangle') {
+      ctx.strokeRect(Math.min(pts[0].x, pts[1].x), Math.min(pts[0].y, pts[1].y),
+                     Math.abs(pts[1].x - pts[0].x), Math.abs(pts[1].y - pts[0].y));
+    } else if (e.kind === 'circle') {
+      const r = dist(pts[0], pts[1]);
+      ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2); ctx.stroke();
+    } else if (e.kind === 'text') {
+      ctx.font = 'bold 15px -apple-system, sans-serif';
+      ctx.fillText(e.label || '', pts[0].x, pts[0].y);
+    }
+  }
+
+  if (draftPoints.length) {
+    const pts = draftPoints.map(worldToScreen);
+    ctx.save();
+    ctx.strokeStyle = '#facc15'; ctx.fillStyle = '#facc15';
+    ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  if (lastSnap) {
+    const s = worldToScreen(lastSnap);
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2;
+    ctx.strokeRect(s.x - 7, s.y - 7, 14, 14);
+  }
+}
+
+let pointers = new Map();
+let startTap = null, lastPinch = null, lastPan = null, moved = false;
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    startTap = { x: e.clientX, y: e.clientY };
+    lastPan = { x: e.clientX, y: e.clientY };
+    moved = false;
+  } else if (pointers.size === 2) {
+    const pts = Array.from(pointers.values());
+    lastPinch = {
+      d: dist(pts[0], pts[1]),
+      cx: (pts[0].x + pts[1].x)/2,
+      cy: (pts[0].y + pts[1].y)/2
+    };
+    moved = true;
+  }
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1 && activeTool === 'pan' && lastPan) {
+    const dx = e.clientX - lastPan.x, dy = e.clientY - lastPan.y;
+    if (Math.hypot(dx, dy) > 3) moved = true;
+    cam.x += dx; cam.y += dy;
+    lastPan = { x: e.clientX, y: e.clientY };
+    render();
+  } else if (pointers.size === 2 && lastPinch) {
+    const pts = Array.from(pointers.values());
+    const d = dist(pts[0], pts[1]);
+    const cx = (pts[0].x + pts[1].x)/2, cy = (pts[0].y + pts[1].y)/2;
+    const factor = d / Math.max(1, lastPinch.d);
+    const newScale = Math.max(0.2, Math.min(15, cam.scale * factor));
+    const ratio = newScale / cam.scale;
+    cam.x = cx - (cx - cam.x) * ratio + (cx - lastPinch.cx);
+    cam.y = cy - (cy - cam.y) * ratio + (cy - lastPinch.cy);
+    cam.scale = newScale;
+    lastPinch = { d, cx, cy };
+    render();
+  }
+});
+
+canvas.addEventListener('pointerup', e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0 && !moved && startTap) {
+    handleTap(startTap.x, startTap.y);
+  }
+  if (pointers.size < 2) lastPinch = null;
+  if (pointers.size === 0) { startTap = null; lastPan = null; }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  const newScale = Math.max(0.2, Math.min(15, cam.scale * factor));
+  const ratio = newScale / cam.scale;
+  cam.x = e.clientX - (e.clientX - cam.x) * ratio;
+  cam.y = e.clientY - (e.clientY - cam.y) * ratio;
+  cam.scale = newScale;
+  render();
+}, { passive: false });
+
+function buildToolDock() {
+  const dock = document.getElementById('toolDock');
+  dock.innerHTML = '';
+  for (const t of TOOLS) {
+    const b = document.createElement('button');
+    b.className = 'tool-btn' + (activeTool === t.id ? ' active' : '');
+    b.innerHTML = `<span class="ico">${t.ico}</span><span>${t.label}</span>`;
+    b.onclick = () => {
+      activeTool = t.id; draftPoints = [];
+      document.getElementById('finishBtn').style.display = 'none';
+      buildToolDock(); render();
+      setStatus(`Công cụ: ${t.label}`);
+    };
+    dock.appendChild(b);
+  }
+}
+
+function toggleSnap() {
+  snapEnabled = !snapEnabled;
+  document.getElementById('snapBtn').classList.toggle('active', snapEnabled);
+  setStatus(snapEnabled ? 'Bắt điểm (OSNAP): BẬT' : 'Bắt điểm (OSNAP): TẮT');
+}
+
+function cycleBasemap() {
+  basemapIdx = (basemapIdx + 1) % BASEMAPS.length;
+  const bm = BASEMAPS[basemapIdx];
+  const bg = document.getElementById('mapBg');
+  if (bm.id === 'none') {
+    bg.style.display = 'none';
+  } else if (bm.id === 'osm') {
+    bg.style.display = 'block';
+    bg.style.backgroundImage = "url('https://tile.openstreetmap.org/12/3230/1798.png')";
+  } else {
+    bg.style.display = 'block';
+    bg.style.backgroundImage = "url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1798/3230')";
+  }
+  setStatus(`Bản đồ nền: ${bm.name}`);
+  render();
+}
+
+function resetView() { cam = { x: window.innerWidth / 2, y: window.innerHeight / 2, scale: 1 }; render(); }
+
+function openModal(id) {
+  if (id === 'layerModal') renderLayerList();
+  if (id === 'projectModal') renderProjectList();
+  document.getElementById(id).classList.add('open');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function initVN2000UI() {
+  const sel = document.getElementById('vnMeridian');
+  VN_MERIDIANS.forEach((m, i) => {
+    const opt = document.createElement('option');
+    opt.value = m.lon; opt.textContent = m.name;
+    if (i === 0) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+function convertWgsToVn() {
+  const lat = parseFloat(document.getElementById('wgsLat').value);
+  const lon = parseFloat(document.getElementById('wgsLon').value);
+  const L0 = parseFloat(document.getElementById('vnMeridian').value);
+  const is3 = document.getElementById('vnZone').value === '3';
+  if (isNaN(lat) || isNaN(lon)) return;
+  const r = VN2000.wgs84ToVn2000(lat, lon, L0, is3);
+  document.getElementById('vnX').value = r.X.toFixed(3);
+  document.getElementById('vnY').value = r.Y.toFixed(3);
+}
+function convertVnToWgs() {
+  const X = parseFloat(document.getElementById('vnX').value);
+  const Y = parseFloat(document.getElementById('vnY').value);
+  const L0 = parseFloat(document.getElementById('vnMeridian').value);
+  const is3 = document.getElementById('vnZone').value === '3';
+  if (isNaN(X) || isNaN(Y)) return;
+  const r = VN2000.vn2000ToWgs84(X, Y, L0, is3);
+  document.getElementById('wgsLat').value = r.lat.toFixed(7);
+  document.getElementById('wgsLon').value = r.lon.toFixed(7);
+}
+function getGPS() {
+  if (!navigator.geolocation) { alert('Thiết bị không hỗ trợ GPS.'); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    document.getElementById('wgsLat').value = pos.coords.latitude.toFixed(7);
+    document.getElementById('wgsLon').value = pos.coords.longitude.toFixed(7);
+    convertWgsToVn();
+  }, err => alert('Không lấy được GPS: ' + err.message), { enableHighAccuracy: true });
+}
+function plotVN2000Point() {
+  const X = parseFloat(document.getElementById('vnX').value);
+  const Y = parseFloat(document.getElementById('vnY').value);
+  const lbl = document.getElementById('vnLabel').value || 'Mốc';
+  if (isNaN(X) || isNaN(Y)) return;
+  pushUndo();
+  const pt = { x: (Y % 500) - 250, y: -((X % 500) - 250) };
+  curProj().entities.push({ id: uid(), kind: 'point', points: [pt], label: `${lbl} (${X.toFixed(1)}, ${Y.toFixed(1)})`, layerId: curProj().activeLayerId });
+  saveState(); closeModal('vn2000Modal'); render();
+  setStatus(`Đã cắm mốc ${lbl} theo tọa độ VN-2000`);
+}
+
+function renderLayerList() {
+  const box = document.getElementById('layerList');
+  box.innerHTML = '';
+  for (const l of curProj().layers) {
+    const div = document.createElement('div');
+    div.className = 'list-item' + (l.id === curProj().activeLayerId ? ' selected' : '');
+    div.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;flex:1;cursor:pointer;" onclick="selectLayer('${l.id}')">
+        <span style="width:14px;height:14px;border-radius:50%;background:${l.color};display:inline-block;"></span>
+        <span style="font-size:14px;font-weight:600;">${l.name}</span>
+      </div>
+      <button class="icon-btn" style="height:30px;" onclick="toggleLayerVis('${l.id}')">${l.visible ? '👁️' : '🚫'}</button>
+      <button class="icon-btn" style="height:30px;" onclick="toggleLayerLock('${l.id}')">${l.locked ? '🔒' : '🔓'}</button>
+    `;
+    box.appendChild(div);
+  }
+  const sw = document.getElementById('colorSwatches');
+  sw.innerHTML = '';
+  for (const c of PALETTE) {
+    const s = document.createElement('div');
+    s.className = 'swatch' + (selectedNewColor === c ? ' active' : '');
+    s.style.background = c;
+    s.onclick = () => { selectedNewColor = c; renderLayerList(); };
+    sw.appendChild(s);
+  }
+}
+function selectLayer(id) { curProj().activeLayerId = id; saveState(); renderLayerList(); }
+function toggleLayerVis(id) { const l = curProj().layers.find(x => x.id === id); if (l) l.visible = !l.visible; saveState(); renderLayerList(); render(); }
+function toggleLayerLock(id) { const l = curProj().layers.find(x => x.id === id); if (l) l.locked = !l.locked; saveState(); renderLayerList(); }
+function addLayer() {
+  const inp = document.getElementById('newLayerName');
+  const name = inp.value.trim(); if (!name) return;
+  const nl = { id: uid(), name, visible: true, locked: false, color: selectedNewColor };
+  curProj().layers.push(nl); curProj().activeLayerId = nl.id;
+  inp.value = ''; saveState(); renderLayerList();
+}
+
+function renderProjectList() {
+  const box = document.getElementById('projectList');
+  box.innerHTML = '';
+  state.projects.forEach((p, idx) => {
+    const div = document.createElement('div');
+    div.className = 'list-item' + (idx === state.currentIdx ? ' selected' : '');
+    div.innerHTML = `
+      <div style="flex:1;cursor:pointer;font-weight:600;" onclick="switchProject(${idx})">${p.name} (${p.entities.length} nét)</div>
+      ${state.projects.length > 1 ? `<button class="icon-btn" style="height:30px;" onclick="deleteProject(${idx})">🗑️</button>` : ''}
+    `;
+    box.appendChild(div);
+  });
+}
+function switchProject(idx) {
+  state.currentIdx = idx; undoStack = []; redoStack = []; draftPoints = [];
+  document.getElementById('projectTitle').textContent = '📁 ' + curProj().name;
+  saveState(); closeModal('projectModal'); render();
+}
+function deleteProject(idx) {
+  state.projects.splice(idx, 1);
+  state.currentIdx = Math.max(0, state.currentIdx - 1);
+  document.getElementById('projectTitle').textContent = '📁 ' + curProj().name;
+  saveState(); renderProjectList(); render();
+}
+function createProject() {
+  const inp = document.getElementById('newProjName');
+  const name = inp.value.trim(); if (!name) return;
+  const l1 = { id: uid(), name: '0 - Mặc định', visible: true, locked: false, color: '#00E5FF' };
+  state.projects.push({ id: uid(), name, activeLayerId: l1.id, layers: [l1], entities: [] });
+  inp.value = ''; switchProject(state.projects.length - 1);
+}
+function clearAllEntities() {
+  if (!confirm('Xóa toàn bộ đối tượng trong bản vẽ hiện tại?')) return;
+  pushUndo(); curProj().entities = []; saveState(); closeModal('exportModal'); render();
+  setStatus('Đã xóa toàn bộ bản vẽ.');
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+}
+
+function exportDXF() {
+  const layerMap = Object.fromEntries(curProj().layers.map(l => [l.id, l.name]));
+  let dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n0\nENDSEC\n0\nSECTION\n2\nENTITIES";
+  for (const e of curProj().entities) {
+    const ln = layerMap[e.layerId] || "0";
+    if (e.kind === 'point') {
+      const p = e.points[0]; dxf += `\n0\nPOINT\n8\n${ln}\n10\n${p.x}\n20\n${-p.y}\n30\n0`;
+    } else if (e.kind === 'line') {
+      const [a, b] = e.points; dxf += `\n0\nLINE\n8\n${ln}\n10\n${a.x}\n20\n${-a.y}\n11\n${b.x}\n21\n${-b.y}`;
+    } else if (e.kind === 'circle') {
+      const [c, edge] = e.points, r = dist(c, edge);
+      dxf += `\n0\nCIRCLE\n8\n${ln}\n10\n${c.x}\n20\n${-c.y}\n40\n${r}`;
+    } else if (['polyline', 'polygon', 'rectangle'].includes(e.kind)) {
+      let pts = e.points;
+      if (e.kind === 'rectangle') {
+        const [a, b] = e.points; pts = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+      }
+      const flag = (e.kind === 'polygon' || e.kind === 'rectangle') ? 1 : 0;
+      dxf += `\n0\nLWPOLYLINE\n8\n${ln}\n90\n${pts.length}\n70\n${flag}`;
+      for (const p of pts) dxf += `\n10\n${p.x}\n20\n${-p.y}`;
+    } else if (e.kind === 'text') {
+      const p = e.points[0]; dxf += `\n0\nTEXT\n8\n${ln}\n10\n${p.x}\n20\n${-p.y}\n40\n12\n1\n${e.label}`;
+    }
+  }
+  dxf += "\n0\nENDSEC\n0\nEOF\n";
+  const safe = curProj().name.replace(/\s+/g, '_');
+  downloadBlob(new Blob([dxf], { type: 'application/dxf' }), `${safe}.dxf`);
+  closeModal('exportModal'); setStatus(`Đã xuất ${safe}.dxf`);
+}
+
+function exportPNG() {
+  const out = document.createElement('canvas');
+  out.width = 2048; out.height = 2048;
+  const octx = out.getContext('2d');
+  octx.fillStyle = '#101826'; octx.fillRect(0, 0, 2048, 2048);
+
+  octx.strokeStyle = 'rgba(255,255,255,0.07)'; octx.lineWidth = 1;
+  octx.beginPath();
+  for (let i = 0; i <= 2048; i += 64) { octx.moveTo(i, 0); octx.lineTo(i, 2048); octx.moveTo(0, i); octx.lineTo(2048, i); }
+  octx.stroke();
+
+  const layerMap = Object.fromEntries(curProj().layers.map(l => [l.id, l]));
+  const vis = curProj().entities.filter(e => layerMap[e.layerId] && layerMap[e.layerId].visible);
+  const allPts = vis.flatMap(e => e.points);
+  let minX = 0, maxX = 100, minY = 0, maxY = 100;
+  if (allPts.length) {
+    minX = Math.min(...allPts.map(p => p.x)); maxX = Math.max(...allPts.map(p => p.x));
+    minY = Math.min(...allPts.map(p => p.y)); maxY = Math.max(...allPts.map(p => p.y));
+  }
+  if (maxX - minX < 1) { minX -= 50; maxX += 50; }
+  if (maxY - minY < 1) { minY -= 50; maxY += 50; }
+  const pad = 140;
+  const sc = Math.min((2048 - pad*2)/(maxX - minX), (2048 - pad*2)/(maxY - minY));
+  const ox = (2048 - (maxX - minX)*sc)/2, oy = (2048 - (maxY - minY)*sc)/2;
+  const mp = p => ({ x: (p.x - minX)*sc + ox, y: (p.y - minY)*sc + oy });
+
+  for (const e of vis) {
+    const l = layerMap[e.layerId];
+    const pts = e.points.map(mp);
+    octx.strokeStyle = l.color; octx.fillStyle = l.color; octx.lineWidth = 4;
+    if (e.kind === 'point') {
+      octx.beginPath(); octx.arc(pts[0].x, pts[0].y, 8, 0, Math.PI*2); octx.fill();
+      octx.font = 'bold 28px sans-serif'; octx.fillText(e.label || '', pts[0].x + 12, pts[0].y - 10);
+    } else if (e.kind === 'line') {
+      octx.beginPath(); octx.moveTo(pts[0].x, pts[0].y); octx.lineTo(pts[1].x, pts[1].y); octx.stroke();
+    } else if (e.kind === 'polyline' || e.kind === 'polygon') {
+      octx.beginPath(); octx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) octx.lineTo(pts[i].x, pts[i].y);
+      if (e.kind === 'polygon') { octx.closePath(); octx.save(); octx.globalAlpha = 0.2; octx.fill(); octx.restore(); }
+      octx.stroke();
+    } else if (e.kind === 'rectangle') {
+      octx.strokeRect(Math.min(pts[0].x, pts[1].x), Math.min(pts[0].y, pts[1].y),
+                      Math.abs(pts[1].x - pts[0].x), Math.abs(pts[1].y - pts[0].y));
+    } else if (e.kind === 'circle') {
+      octx.beginPath(); octx.arc(pts[0].x, pts[0].y, dist(pts[0], pts[1]), 0, Math.PI*2); octx.stroke();
+    } else if (e.kind === 'text') {
+      octx.font = 'bold 34px sans-serif'; octx.fillText(e.label || '', pts[0].x, pts[0].y);
+    }
+  }
+  octx.fillStyle = 'rgba(255,255,255,0.75)'; octx.font = 'bold 30px sans-serif';
+  octx.fillText(`${curProj().name} — MicroCAD Free`, 40, 2005);
+
+  const safe = curProj().name.replace(/\s+/g, '_');
+  out.toBlob(blob => {
+    downloadBlob(blob, `${safe}.png`);
+    closeModal('exportModal'); setStatus(`Đã xuất ảnh ${safe}.png`);
+  }, 'image/png');
+}
+
+document.getElementById('projectTitle').textContent = '📁 ' + curProj().name;
+initVN2000UI();
+buildToolDock();
+resizeCanvas();
+</script>
+</body>
+</html>

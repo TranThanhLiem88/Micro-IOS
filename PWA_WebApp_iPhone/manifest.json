@@ -1,0 +1,23 @@
+{
+  "name": "MicroCAD Free",
+  "short_name": "MicroCAD",
+  "description": "Công cụ CAD 2D, Trim/Extend, VN-2000 <-> WGS-84, Xuất DXF/PNG ngoại tuyến cho iOS",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#101826",
+  "theme_color": "#101826",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

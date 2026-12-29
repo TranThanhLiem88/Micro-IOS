@@ -1,0 +1,45 @@
+name: Build iOS IPA (MicroCAD Free)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: iOS_Native_Project
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS App
+        working-directory: iOS_Native_Project
+        run: |
+          xcodebuild -project MicroCADFree.xcodeproj \
+            -scheme MicroCADFree \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR=build
+
+      - name: Package IPA
+        working-directory: iOS_Native_Project
+        run: |
+          mkdir -p Payload
+          cp -r build/MicroCADFree.app Payload/
+          zip -r ../MicroCADFree-iOS.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MicroCADFree-iOS-IPA
+          path: MicroCADFree-iOS.ipa

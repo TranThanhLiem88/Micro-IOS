@@ -1,0 +1,29 @@
+name: MicroCADFree
+options:
+  bundleIdPrefix: com.local.microcadfree
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.4"
+targets:
+  MicroCADFree:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: MicroCAD Free
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSLocationWhenInUseUsageDescription: "Ứng dụng cần vị trí GPS để định vị tọa độ thực địa và chuyển đổi sang VN-2000."
+        NSPhotoLibraryAddUsageDescription: "Ứng dụng cần quyền lưu ảnh bản vẽ PNG vào thư viện ảnh."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.local.microcadfree.app
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: "NO"
